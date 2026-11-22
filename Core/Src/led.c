@@ -22,7 +22,7 @@ void set_LED(int LED_num, int r, int g, int b) {
 void set_brightness(int brightness) {
   if (brightness > 45) brightness = 45;
 
-  //scale = 1/tan(90* - b) = tan(b); recomputes when brightness changes
+  //scale = 1/tan(90* - b) = tan(b), recomputes when brightness changes
   static int last_brightness = -1;
   static float scale;
   if (brightness != last_brightness) {

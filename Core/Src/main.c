@@ -29,6 +29,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 //#include "sd.h"
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/_intsup.h>
@@ -182,11 +183,10 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   
-  for (int i = 0; i < 8; i++) {
-    set_LED(xy(i, 0), 255, 0, 0);
-  }
   song_start = HAL_GetTick();
   uint32_t last_frame = song_start;
+  //0 = miss, 1 = great, 2 = perfect
+  uint8_t judge = 0;
   while (1) {
     if (HAL_GetTick() - last_frame >= FRAME_MS) {
       last_frame += FRAME_MS;
@@ -197,12 +197,44 @@ int main(void)
     }
     
     input_event_t e;
-    while(poll_input_event(&e)) {
+    uint32_t curr_dist = 0;
+    uint32_t curr_lane = 0;
+    while (poll_input_event(&e)) {
       //TODO: lanes start count at 1 (0 means no event), this system needs to be improved
       if (e.lane > 0) {
+        curr_lane = e.lane;
+        uint32_t min_dist = -1;
+        for (int i = 0; i < num_rows; i++) {
+          if (!(1 << (7 - curr_lane) & rows[i].lanes)) continue;
+          if (e.time > rows[i].time) {
+            curr_dist = e.time - rows[i].time;
+            if (curr_dist < min_dist)
+              min_dist = curr_dist;
+          }
+          else {
+            curr_dist = rows[i].time - e.time;
+            if (curr_dist < min_dist)
+              min_dist = curr_dist;
+          }
+        }
+        if (min_dist <= 30)
+          judge = 2;
+        else if (min_dist <= 100)
+          judge = 1;
+        else
+          judge = 0;
         play_audio(e.lane - 1);
       }
     }
+    if (judge == 1)
+      for (int i = 0; i < 8; i++)
+        set_LED(xy(i, 0), 255, 255, 0);
+    else if (judge == 2)
+      for (int i = 0; i < 8; i++)
+        set_LED(xy(i, 0), 0, 255, 0);
+    else
+      for (int i = 0; i < 8; i++)
+        set_LED(xy(i, 0), 255, 0, 0);
 
     /* USER CODE END WHILE */
 
