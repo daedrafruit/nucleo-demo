@@ -133,7 +133,13 @@ void update_display() {
   }
 }
 
+uint8_t is_note_active(uint8_t lane, uint8_t row) {
+  return (1 << (7 - lane) & row);
+}
 
+void activate_lane(uint8_t lane, uint8_t *row) {
+  *row |= (1 << (7 - lane));
+}
 /* USER CODE END 0 */
 
 /**
@@ -187,6 +193,10 @@ int main(void)
   uint32_t last_frame = song_start;
   //0 = miss, 1 = great, 2 = perfect
   uint8_t judge = 0;
+  uint8_t row_status[num_rows];
+  for (int i = 0; i < num_rows; i++) row_status[i] = 0;
+
+  
   while (1) {
     if (HAL_GetTick() - last_frame >= FRAME_MS) {
       last_frame += FRAME_MS;
@@ -196,33 +206,54 @@ int main(void)
       send_LED();
     }
     
+    //TODO: missed note logic
+    /*
+    uint32_t missed = 0;
+    uint32_t last_oob_note = 0;
+    while (get_chart_time() > rows[last_oob_note].time + 100) {
+      for (int i = 0; i < 8; i++) 
+        if (!is_note_active(i, row_status[last_oob_note]))
+          missed++;
+      last_oob_note++;
+    }
+    */
+
     input_event_t e;
     uint32_t curr_dist = 0;
-    uint32_t curr_lane = 0;
+    uint8_t curr_lane = 0;
+    uint32_t closest_row = 0;
     while (poll_input_event(&e)) {
       //TODO: lanes start count at 1 (0 means no event), this system needs to be improved
       if (e.lane > 0) {
         curr_lane = e.lane;
         uint32_t min_dist = -1;
         for (int i = 0; i < num_rows; i++) {
-          if (!(1 << (7 - curr_lane) & rows[i].lanes)) continue;
-          if (e.time > rows[i].time) {
+
+          if (!is_note_active(curr_lane, rows[i].lanes)) continue;
+          if (is_note_active(curr_lane, row_status[i])) continue;
+
+          if (e.time > rows[i].time + 100) continue;
+
+          if (e.time > rows[i].time)
             curr_dist = e.time - rows[i].time;
-            if (curr_dist < min_dist)
-              min_dist = curr_dist;
-          }
-          else {
+          else
             curr_dist = rows[i].time - e.time;
-            if (curr_dist < min_dist)
-              min_dist = curr_dist;
+
+          if (curr_dist < min_dist) {
+            min_dist = curr_dist;
+            closest_row = i;
           }
+
         }
-        if (min_dist <= 30)
+        if (min_dist <= 30) {
           judge = 2;
-        else if (min_dist <= 100)
+          activate_lane(e.lane, &row_status[closest_row]);
+        } else if (min_dist <= 100) {
           judge = 1;
-        else
+          activate_lane(e.lane, &row_status[closest_row]);
+        } else {
           judge = 0;
+        }
         play_audio(e.lane - 1);
       }
     }
@@ -295,7 +326,6 @@ void HAL_TIM_OC_DelayElapsedCallback(TIM_HandleTypeDef *htim) {
   if (htim->Instance == TIM2 && htim->Channel == HAL_TIM_ACTIVE_CHANNEL_1) {
     // 1ms at 84MHz
     TIM2->CCR1 = TIM2->CNT + 84000;
-
 
     load_input_buffer(get_chart_time());
   }
