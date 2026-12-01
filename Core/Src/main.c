@@ -120,25 +120,25 @@ void update_display() {
     if (y_pos >= FRAME_SIZE || y_pos < 1) continue;
 
     //first col always red
-    if (rows[i].lanes >> 7 & 1)
+    if (rows[i].lanes & 1)
       set_LED(xy(0, y_pos), 255, 0, 0);
 
-    for (int j = 0; j < 7; j++)
+    for (int j = 1; j <= 7; j++)
       if (rows[i].lanes >> j & 1)
         //reverse for endianness
         if (j & 1)
-          set_LED(xy(7-j, y_pos), 0, 0, 255);
+          set_LED(xy(j, y_pos), 0, 0, 255);
         else
-          set_LED(xy(7-j, y_pos), 255, 255, 255);
+          set_LED(xy(j, y_pos), 255, 255, 255);
   }
 }
 
 uint8_t is_note_active(uint8_t lane, uint8_t row) {
-  return (1 << (7 - lane) & row);
+  return (1 << (lane) & row);
 }
 
 void activate_lane(uint8_t lane, uint8_t *row) {
-  *row |= (1 << (7 - lane));
+  *row |= (1 << (lane));
 }
 /* USER CODE END 0 */
 
