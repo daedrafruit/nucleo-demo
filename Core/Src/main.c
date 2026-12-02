@@ -21,7 +21,6 @@
 #include "dma.h"
 #include "i2s.h"
 #include "spi.h"
-#include "stm32f4xx_hal.h"
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
@@ -63,10 +62,10 @@ typedef struct {
   uint32_t time;
   uint8_t lanes;
 } note_t;
-
+/*
 note_t rows[] = {
   {300, 0b11111111},
-  {375, 0b01000000},
+  {375, 0b00000000},
   {450, 0b00010000},
   {600, 0b00000100},
   {825, 0b00000001},
@@ -81,6 +80,25 @@ note_t rows[] = {
   {3450, 0b00000100},
   {4050, 0b10000000},
   {4200, 0b00100000},
+};
+*/
+note_t rows[] = {
+  {300, 0b11111111},
+  {375, 0b00000000},
+  {450, 0b00000000},
+  {600, 0b00000000},
+  {825, 0b00000000},
+  {975, 0b00000000},
+  {1350, 0b00000010},
+  {1650, 0b00000000},
+  {1875, 0b00000000},
+  {2100, 0b00000000},
+  {2475, 0b00000000},
+  {2700, 0b00000000},
+  {3150, 0b00000010},
+  {3450, 0b00000000},
+  {4050, 0b00000000},
+  {4200, 0b00000000},
 };
 /* USER CODE END PV */
 
@@ -100,6 +118,7 @@ uint8_t base = 0;
 uint32_t num_rows = sizeof(rows) / sizeof(rows[0]);
 uint32_t chart_time;
 uint32_t song_start;
+uint8_t missed = 0;
 
 // ms since song start, looping at the last note
 uint32_t get_chart_time() {
@@ -109,6 +128,7 @@ uint32_t get_chart_time() {
 //TODO: bug, final row is not properly cleared
 void update_display() {
   //skip first row (red bar)
+  
   for (int i = 1; i < FRAME_SIZE; i++)
     for (int j = 0; j <= 7; j++)
       set_LED(xy(j, i), 0, 0, 0);
@@ -128,7 +148,7 @@ void update_display() {
         //reverse for endianness
         if (j & 1)
           set_LED(xy(j, y_pos), 0, 0, 255);
-        else
+        else 
           set_LED(xy(j, y_pos), 255, 255, 255);
   }
 }
@@ -139,6 +159,9 @@ uint8_t is_note_active(uint8_t lane, uint8_t row) {
 
 void activate_lane(uint8_t lane, uint8_t *row) {
   *row |= (1 << (lane));
+}
+
+void reset_song() {
 }
 /* USER CODE END 0 */
 
@@ -196,27 +219,38 @@ int main(void)
   uint8_t row_status[num_rows];
   for (int i = 0; i < num_rows; i++) row_status[i] = 0;
 
+  uint32_t last_chart_time = chart_time;
+  uint32_t last_oob_note = 0;
   
   while (1) {
     if (HAL_GetTick() - last_frame >= FRAME_MS) {
       last_frame += FRAME_MS;
+      last_chart_time = chart_time;
       chart_time = get_chart_time();
+
+      //reset various chart stats after reset
+      if (chart_time < last_chart_time) {
+        for (int i = 0; i < num_rows; i++) row_status[i] = 0;
+        last_oob_note = 0;
+        missed = 0;
+      }
+
       update_display();
       set_brightness(1);
       send_LED();
     }
     
-    //TODO: missed note logic
-    /*
-    uint32_t missed = 0;
-    uint32_t last_oob_note = 0;
     while (get_chart_time() > rows[last_oob_note].time + 100) {
-      for (int i = 0; i < 8; i++) 
-        if (!is_note_active(i, row_status[last_oob_note]))
-          missed++;
+      for (int i = 0; i <= 7; i++) {
+        if (!is_note_active(i, rows[last_oob_note].lanes)) continue;
+        if (!is_note_active(i, row_status[last_oob_note])) {
+          for (int i = 0; i < 8; i++)
+            set_LED(xy(i, 0), 255, 0, 0);
+          break;
+        }
+      }
       last_oob_note++;
     }
-    */
 
     input_event_t e;
     uint32_t curr_dist = 0;
@@ -243,7 +277,6 @@ int main(void)
             min_dist = curr_dist;
             closest_row = i;
           }
-
         }
         if (min_dist <= 30) {
           judge = 2;
@@ -263,9 +296,7 @@ int main(void)
     else if (judge == 2)
       for (int i = 0; i < 8; i++)
         set_LED(xy(i, 0), 0, 255, 0);
-    else
-      for (int i = 0; i < 8; i++)
-        set_LED(xy(i, 0), 255, 0, 0);
+    judge = 0;
 
     /* USER CODE END WHILE */
 
