@@ -28,7 +28,6 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 //#include "sd.h"
-#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/_intsup.h>
@@ -83,19 +82,19 @@ note_t rows[] = {
 };
 */
 note_t rows[] = {
-  {300, 0b11111111},
+  {300, 0b00000000},
   {375, 0b00000000},
   {450, 0b00000000},
-  {600, 0b00000000},
+  {600, 0b00000010},
   {825, 0b00000000},
-  {975, 0b00000000},
-  {1350, 0b00000010},
-  {1650, 0b00000000},
+  {975, 0b00000100},
+  {1350, 0b0000000},
+  {1650, 0b00000001},
   {1875, 0b00000000},
   {2100, 0b00000000},
   {2475, 0b00000000},
   {2700, 0b00000000},
-  {3150, 0b00000010},
+  {3150, 0b00000000},
   {3450, 0b00000000},
   {4050, 0b00000000},
   {4200, 0b00000000},
@@ -127,8 +126,8 @@ uint32_t get_chart_time() {
 
 //TODO: bug, final row is not properly cleared
 void update_display() {
+
   //skip first row (red bar)
-  
   for (int i = 1; i < FRAME_SIZE; i++)
     for (int j = 0; j <= 7; j++)
       set_LED(xy(j, i), 0, 0, 0);
@@ -144,12 +143,13 @@ void update_display() {
       set_LED(xy(0, y_pos), 255, 0, 0);
 
     for (int j = 1; j <= 7; j++)
-      if (rows[i].lanes >> j & 1)
+      if (rows[i].lanes >> j & 1) {
         //reverse for endianness
         if (j & 1)
           set_LED(xy(j, y_pos), 0, 0, 255);
-        else 
+        else
           set_LED(xy(j, y_pos), 255, 255, 255);
+      }
   }
 }
 
@@ -161,7 +161,42 @@ void activate_lane(uint8_t lane, uint8_t *row) {
   *row |= (1 << (lane));
 }
 
-void reset_song() {
+uint8_t row_status[sizeof(rows) / sizeof(rows[0])];
+uint32_t next_oob_note = 0;
+void check_missed_notes() {
+  while (get_chart_time() > rows[next_oob_note].time + 100) {
+    for (int i = 0; i <= 7; i++) {
+      if (!is_note_active(i, rows[next_oob_note].lanes)) continue;
+      if (!is_note_active(i, row_status[next_oob_note])) {
+        for (int i = 0; i <= 7; i++) {
+          set_LED(xy(i, 0), 255, 0, 0);
+        }
+        break;
+      }
+    }
+  next_oob_note++;
+  }
+}
+
+uint32_t next_auto_note = 0;
+void run_auto_play() {
+  while (1 && (get_chart_time() > rows[next_auto_note].time)) {
+    for (int i = 0; i <= 7; i++) {
+      if (is_note_active(i, rows[next_auto_note].lanes)) {
+        play_audio(i);
+        enqueue((input_event_t){get_chart_time(), i});
+      }
+    }
+    next_auto_note++;
+  }
+}
+
+
+void reset_song_stats() {
+  for (int i = 0; i < num_rows; i++) row_status[i] = 0;
+  next_oob_note = 0;
+  next_auto_note = 0;
+  missed = 0;
 }
 /* USER CODE END 0 */
 
@@ -215,12 +250,13 @@ int main(void)
   song_start = HAL_GetTick();
   uint32_t last_frame = song_start;
   //0 = miss, 1 = great, 2 = perfect
-  uint8_t judge = 0;
-  uint8_t row_status[num_rows];
+
   for (int i = 0; i < num_rows; i++) row_status[i] = 0;
 
+  for (int i = 0; i <= 7; i++) set_LED(xy(i, 0), 255, 0, 0);
+
+
   uint32_t last_chart_time = chart_time;
-  uint32_t last_oob_note = 0;
   
   while (1) {
     if (HAL_GetTick() - last_frame >= FRAME_MS) {
@@ -228,75 +264,57 @@ int main(void)
       last_chart_time = chart_time;
       chart_time = get_chart_time();
 
-      //reset various chart stats after reset
       if (chart_time < last_chart_time) {
-        for (int i = 0; i < num_rows; i++) row_status[i] = 0;
-        last_oob_note = 0;
-        missed = 0;
+        reset_song_stats();
       }
 
       update_display();
       set_brightness(1);
       send_LED();
     }
+
+    //run_auto_play();
     
-    while (get_chart_time() > rows[last_oob_note].time + 100) {
-      for (int i = 0; i <= 7; i++) {
-        if (!is_note_active(i, rows[last_oob_note].lanes)) continue;
-        if (!is_note_active(i, row_status[last_oob_note])) {
-          for (int i = 0; i < 8; i++)
-            set_LED(xy(i, 0), 255, 0, 0);
-          break;
-        }
-      }
-      last_oob_note++;
-    }
+    check_missed_notes();
 
     input_event_t e;
     uint32_t curr_dist = 0;
     uint8_t curr_lane = 0;
     uint32_t closest_row = 0;
     while (poll_input_event(&e)) {
-      //TODO: lanes start count at 1 (0 means no event), this system needs to be improved
-      if (e.lane > 0) {
-        curr_lane = e.lane;
-        uint32_t min_dist = -1;
-        for (int i = 0; i < num_rows; i++) {
+      curr_lane = e.lane;
+      uint32_t min_dist = -1;
+      for (int i = 0; i < num_rows; i++) {
 
-          if (!is_note_active(curr_lane, rows[i].lanes)) continue;
-          if (is_note_active(curr_lane, row_status[i])) continue;
+        if (!is_note_active(curr_lane, rows[i].lanes)) continue;
+        if (is_note_active(curr_lane, row_status[i])) continue;
 
-          if (e.time > rows[i].time + 100) continue;
+        if (e.time > rows[i].time + 100) continue;
 
-          if (e.time > rows[i].time)
-            curr_dist = e.time - rows[i].time;
-          else
-            curr_dist = rows[i].time - e.time;
+        if (e.time > rows[i].time)
+          curr_dist = e.time - rows[i].time;
+        else
+          curr_dist = rows[i].time - e.time;
 
-          if (curr_dist < min_dist) {
-            min_dist = curr_dist;
-            closest_row = i;
-          }
+        if (curr_dist < min_dist) {
+          min_dist = curr_dist;
+          closest_row = i;
         }
-        if (min_dist <= 30) {
-          judge = 2;
-          activate_lane(e.lane, &row_status[closest_row]);
-        } else if (min_dist <= 100) {
-          judge = 1;
-          activate_lane(e.lane, &row_status[closest_row]);
-        } else {
-          judge = 0;
-        }
-        play_audio(e.lane - 1);
+      }
+
+      if (min_dist <= 30) {
+        activate_lane(e.lane, &row_status[closest_row]);
+        for (int i = 0; i <= 7; i++)
+          set_LED(xy(i, 0), 0, 255, 0);
+      } else if (min_dist <= 100) {
+        activate_lane(e.lane, &row_status[closest_row]);
+        for (int i = 0; i <= 7; i++)
+          set_LED(xy(i, 0), 255, 255, 0);
+      } else {
+        for (int i = 0; i <= 7; i++)
+          set_LED(xy(i, 0), 255, 0, 0);
       }
     }
-    if (judge == 1)
-      for (int i = 0; i < 8; i++)
-        set_LED(xy(i, 0), 255, 255, 0);
-    else if (judge == 2)
-      for (int i = 0; i < 8; i++)
-        set_LED(xy(i, 0), 0, 255, 0);
-    judge = 0;
 
     /* USER CODE END WHILE */
 

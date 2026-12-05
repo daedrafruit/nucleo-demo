@@ -10,5 +10,6 @@ typedef struct {
 uint8_t poll_input_event(input_event_t *e);
 void load_input_buffer(uint32_t chart_time);
 void init_input_buffer();
+uint8_t enqueue(input_event_t press);
 
 
