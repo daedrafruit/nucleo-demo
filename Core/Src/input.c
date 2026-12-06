@@ -4,6 +4,7 @@
 #include "tim.h"
 #include "input.h"
 #include "dac.h"
+#include "led.h"
 
 volatile input_event_t input_buffer[32];
 volatile uint8_t head = 0;

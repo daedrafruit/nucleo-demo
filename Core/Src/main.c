@@ -127,7 +127,7 @@ uint32_t get_chart_time() {
 //TODO: bug, final row is not properly cleared
 void update_display() {
 
-  //skip first row (red bar)
+  //clear all but first row (red bar)
   for (int i = 1; i < FRAME_SIZE; i++)
     for (int j = 0; j <= 7; j++)
       set_LED(xy(j, i), 0, 0, 0);
@@ -180,7 +180,7 @@ void check_missed_notes() {
 
 uint32_t next_auto_note = 0;
 void run_auto_play() {
-  while (1 && (get_chart_time() > rows[next_auto_note].time)) {
+  while ((get_chart_time() > rows[next_auto_note].time)) {
     for (int i = 0; i <= 7; i++) {
       if (is_note_active(i, rows[next_auto_note].lanes)) {
         play_audio(i);
@@ -274,13 +274,14 @@ int main(void)
     }
 
     //run_auto_play();
-    
     check_missed_notes();
+
 
     input_event_t e;
     uint32_t curr_dist = 0;
     uint8_t curr_lane = 0;
     uint32_t closest_row = 0;
+
     while (poll_input_event(&e)) {
       curr_lane = e.lane;
       uint32_t min_dist = -1;
