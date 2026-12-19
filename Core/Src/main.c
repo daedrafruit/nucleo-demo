@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "dma.h"
+#include "i2c.h"
 #include "i2s.h"
 #include "spi.h"
 #include "tim.h"
@@ -36,6 +37,7 @@
 #include "input.h"
 #include "dac.h"
 #include "sd.h"
+#include "lcd.h"
 
 /* USER CODE END Includes */
 
@@ -235,12 +237,15 @@ int main(void)
   MX_USART2_UART_Init();
   MX_TIM2_Init();
   MX_TIM1_Init();
+  MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
   if (sd_init() != 0) 
     printf("ERROR: SD init failed\n");
   init_input_buffer();
   audio_set_rate(16000);
   audio_init();
+  lcd_init();
+  scan_i2c_address();
 
   /* USER CODE END 2 */
 
@@ -259,6 +264,7 @@ int main(void)
   uint32_t last_chart_time = chart_time;
   
   while (1) {
+
     if (HAL_GetTick() - last_frame >= FRAME_MS) {
       last_frame += FRAME_MS;
       last_chart_time = chart_time;
@@ -346,9 +352,9 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
-  RCC_OscInitStruct.PLL.PLLM = 16;
-  RCC_OscInitStruct.PLL.PLLN = 336;
-  RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV4;
+  RCC_OscInitStruct.PLL.PLLM = 8;
+  RCC_OscInitStruct.PLL.PLLN = 84;
+  RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
   RCC_OscInitStruct.PLL.PLLQ = 2;
   RCC_OscInitStruct.PLL.PLLR = 2;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)

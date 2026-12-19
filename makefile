@@ -7,6 +7,10 @@ run:
 clean:
 	pio -f -c vim run --target clean
 
+monitor:
+	pio -f -c vim run --target upload --target monitor
+
+
 program:
 	pio -f -c vim run --target program
 
